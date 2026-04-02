@@ -1,0 +1,65 @@
+version: '3.8'
+
+# docker-compose lets you run multiple services with ONE command:
+#   docker-compose up
+# This starts PostgreSQL, Redis, AND your NestJS app together.
+# No need to install Postgres or Redis on your machine!
+
+services:
+  # ── PostgreSQL Database ──────────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine       # lightweight postgres image
+    container_name: yummly_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - '5432:5432'                 # exposes postgres on your machine at port 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # data persists even if container restarts
+    networks:
+      - yummly_network
+
+  # ── Redis Cache ──────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine           # lightweight redis image
+    container_name: yummly_redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'                 # exposes redis on your machine at port 6379
+    volumes:
+      - redis_data:/data
+    networks:
+      - yummly_network
+
+  # ── NestJS App ───────────────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: yummly_app
+    restart: unless-stopped
+    ports:
+      - '3000:3000'                 # your API at http://localhost:3000
+    env_file:
+      - .env                        # loads all variables from your .env file
+    depends_on:
+      - postgres                    # waits for postgres to start first
+      - redis                       # waits for redis to start first
+    networks:
+      - yummly_network
+    volumes:
+      - .:/app                      # maps your local code into the container
+      - /app/node_modules           # keeps container's node_modules separate
+
+# ── Volumes (persistent storage) ──────────────────────────────────────────
+volumes:
+  postgres_data:
+  redis_data:
+
+# ── Network (containers talk to each other by service name) ───────────────
+networks:
+  yummly_network:
+    driver: bridge
